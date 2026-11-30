@@ -9,3 +9,4 @@ node_modules/
 *.pre-*
 *.tmp
 .DS_Store
+project_dump.txt
