@@ -1,0 +1,11 @@
+{
+  "name": "chati",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "server": "npm run dev --workspace=apps/server",
+    "mobile": "npm run start --workspace=apps/mobile",
+    "web": "npx serve apps/web"
+  }
+}
