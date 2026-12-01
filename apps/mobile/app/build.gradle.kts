@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.chati.mobile"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 35
         versionCode = 2
         versionName = "1.0"
@@ -23,4 +23,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    implementation("com.clerk:clerk-android-api:1.5.0")
 }
