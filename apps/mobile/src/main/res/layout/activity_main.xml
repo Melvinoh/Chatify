@@ -1,0 +1,78 @@
+
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/chati_splash_background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <!-- CHATI LOGO -->
+        <FrameLayout
+            android:id="@+id/logoContainer"
+            android:layout_width="150dp"
+            android:layout_height="150dp"
+            android:background="@drawable/chati_splash_background"
+            android:gravity="center">
+
+            <ImageView
+                android:id="@+id/chatiLogo"
+                android:layout_width="108dp"
+                android:layout_height="108dp"
+                android:src="@drawable/chati_logo"
+                android:contentDescription="CHATI logo"
+                android:scaleType="fitCenter" />
+
+        </FrameLayout>
+
+        <!-- APP NAME -->
+        <TextView
+            android:id="@+id/appName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="CHATI"
+            android:textColor="#FFFFFF"
+            android:textSize="38sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.15" />
+
+        <!-- TAGLINE -->
+        <TextView
+            android:id="@+id/tagline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Connect. Communicate. Together."
+            android:textColor="#AAB7D5"
+            android:textSize="14sp"
+            android:letterSpacing="0.03" />
+
+        <!-- LOADING INDICATOR -->
+        <ProgressBar
+            android:id="@+id/loadingIndicator"
+            style="?android:attr/progressBarStyle"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginTop="55dp"
+            android:indeterminate="true"
+            android:indeterminateTint="#6485FF" />
+
+        <TextView
+            android:id="@+id/loadingText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="GETTING THINGS READY..."
+            android:textColor="#8494B8"
+            android:textSize="10sp"
+            android:letterSpacing="0.15" />
+
+    </LinearLayout>
+
+</FrameLayout>
