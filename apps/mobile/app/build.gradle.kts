@@ -29,6 +29,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.2")
     implementation("com.clerk:clerk-android-api:1.5.0")
 }
 
