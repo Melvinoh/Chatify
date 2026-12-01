@@ -601,6 +601,22 @@ async function api(path, opts = {}) {
   return data;
 }
 
+async function uploadMedia(file) {
+  const token = await window.Clerk.session.getToken();
+  const body = new FormData();
+  body.append("file", file);
+
+  const res = await fetch(API + "/api/media/upload", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token },
+    body
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Upload failed");
+  return data;
+}
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -692,7 +708,338 @@ function toast(msg) {
   toastTimer = setTimeout(() => (t.className = ""), 2200);
 }
 
+function previewOf(c) {
+  const m = c.lastMessage;
+  if (!m) return "No messages yet";
+  const labels = { image: "📷 Photo", video: "🎥 Video", audio: "🎤 Audio", file: "📎 File" };
+  if (m.type && labels[m.type]) return labels[m.type] + (m.text ? " " + m.text : "");
+  return m.text || "";
+}
+
+/* GROUPS */
+
+/* GROUP PHOTO */
+
+var groupDraftPhoto = null;
+var avatarPicker = null;
+
+function pickImage() {
+  return new Promise((resolve) => {
+    if (!avatarPicker) {
+      avatarPicker = document.createElement("input");
+      avatarPicker.type = "file";
+      avatarPicker.accept = "image/*";
+      avatarPicker.hidden = true;
+      document.body.appendChild(avatarPicker);
+    }
+    avatarPicker.value = "";
+    avatarPicker.onchange = () => resolve(avatarPicker.files[0] || null);
+    avatarPicker.click();
+  });
+}
+
+// Crop to a centered square and shrink, so uploads stay small
+function squareImage(file, size) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const sx = (img.width - side) / 2;
+      const sy = (img.height - side) / 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => {
+        if (!blob) return reject(new Error("Could not read that image"));
+        resolve(new File([blob], "group.jpg", { type: "image/jpeg" }));
+      }, "image/jpeg", 0.85);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That file is not a valid image"));
+    };
+    img.src = url;
+  });
+}
+
+async function setGroupPhoto(chatId, file) {
+  const up = await uploadMedia(file);
+  return api("/groups/" + chatId, {
+    method: "PATCH",
+    body: JSON.stringify({ avatar: up.url })
+  });
+}
+
+// Used by the New group screen: create the group, then attach the chosen photo
+async function createGroupApi(path, opts) {
+  const chat = await api(path, opts);
+  if (!groupDraftPhoto) return chat;
+  try {
+    return await setGroupPhoto(chat._id, groupDraftPhoto);
+  } catch (err) {
+    toast("Group created, but the photo failed: " + err.message);
+    return chat;
+  }
+}
+
+function groupPhotoNode(chat) {
+  const box = el("div", "gi-photo");
+  const label = chat.name || "Group";
+  if (chat.avatar) {
+    const img = el("img");
+    img.src = chat.avatar;
+    img.alt = label;
+    box.appendChild(img);
+  } else {
+    box.textContent = initials(label);
+    box.style.backgroundColor = colorFor(label);
+  }
+  return box;
+}
+
+// Group info screen: photo, members, leave
+async function openGroupInfo() {
+  if (!currentChat || !currentChat.isGroup) return;
+
+  const old = document.getElementById("groupInfo");
+  if (old) old.remove();
+
+  let chat;
+  try {
+    chat = await api("/groups/" + currentChat._id);
+  } catch (err) {
+    return toast(err.message);
+  }
+
+  const adminIds = new Set((chat.admins || []).map((a) => String(a._id || a)));
+  const isAdmin = adminIds.has(String(me.id));
+
+  const modal = document.createElement("div");
+  modal.id = "groupInfo";
+  modal.className = "profile-modal";
+  modal.innerHTML = `
+    <div class="profile-card group-card">
+      <button class="profile-close" id="giClose" type="button">×</button>
+      <div id="giPhotoBox" class="gi-photo-box"></div>
+      <button id="giChange" class="gi-change" type="button">Change photo</button>
+      <h3 id="giName"></h3>
+      <p id="giCount"></p>
+      <div id="giMembers" class="group-list"></div>
+      <button id="giLeave" class="group-create gi-leave" type="button">Leave group</button>
+    </div>`;
+  document.body.appendChild(modal);
+
+  const $g = (id) => modal.querySelector("#" + id);
+  const close = () => modal.remove();
+  $g("giClose").onclick = close;
+  modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+
+  function paint() {
+    const box = $g("giPhotoBox");
+    box.innerHTML = "";
+    box.appendChild(groupPhotoNode(chat));
+    $g("giName").textContent = chat.name || "Group";
+    $g("giCount").textContent = chat.members.length + " members";
+
+    const list = $g("giMembers");
+    list.innerHTML = "";
+    chat.members.forEach((m) => {
+      const row = el("div", "group-row");
+      row.appendChild(avatar(m));
+      const info = el("div", "group-row-info");
+      const you = String(m._id) === String(me.id) ? " (you)" : "";
+      info.appendChild(el("div", "group-row-name", nameOf(m) + you));
+      if (m.email) info.appendChild(el("div", "group-row-email", m.email));
+      row.appendChild(info);
+      if (adminIds.has(String(m._id))) row.appendChild(el("span", "group-row-act", "Admin"));
+      list.appendChild(row);
+    });
+  }
+  paint();
+
+  const change = $g("giChange");
+  if (!isAdmin) change.style.display = "none";
+
+  change.onclick = async () => {
+    const file = await pickImage();
+    if (!file) return;
+    change.disabled = true;
+    change.textContent = "Uploading...";
+    try {
+      const small = await squareImage(file, 512);
+      const updated = await setGroupPhoto(chat._id, small);
+      chat = updated;
+      if (currentChat && String(currentChat._id) === String(updated._id)) {
+        currentChat.avatar = updated.avatar;
+      }
+      chatsKey = "";
+      loadChats().catch(() => {});
+      paint();
+      toast("Group photo updated");
+    } catch (err) {
+      toast(err.message);
+    }
+    change.disabled = false;
+    change.textContent = "Change photo";
+  };
+
+  $g("giLeave").onclick = async () => {
+    if (!confirm("Leave this group?")) return;
+    try {
+      await api("/groups/" + chat._id + "/leave", { method: "POST" });
+      close();
+      if (currentChat && String(currentChat._id) === String(chat._id)) $("back").click();
+      chatsKey = "";
+      loadChats().catch(() => {});
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+}
+
+function openGroupModal() {
+  const old = document.getElementById("groupModal");
+  if (old) old.remove();
+
+  groupDraftPhoto = null;
+  const picked = new Map();
+  let results = [];
+  const uidOf = (u) => String(u._id || u.id);
+
+  const modal = document.createElement("div");
+  modal.id = "groupModal";
+  modal.className = "profile-modal";
+  modal.innerHTML = `
+    <div class="profile-card group-card">
+      <button class="profile-close" id="groupClose" type="button">×</button>
+      <h2>New group</h2>
+      <div class="group-photo-row">
+        <button type="button" id="groupPhoto" class="group-photo" aria-label="Choose group photo">${ICON.camera}</button>
+        <span>Group photo (optional)</span>
+      </div>
+      <div class="profile-fields">
+        <label for="groupName">Group name</label>
+        <input id="groupName" type="text" maxlength="60" placeholder="e.g. Weekend plans" autocomplete="off" />
+        <label for="groupSearch">Add people</label>
+        <input id="groupSearch" type="text" placeholder="Type an email to search" autocomplete="off" />
+      </div>
+      <div id="groupPicked" class="group-picked"></div>
+      <div id="groupList" class="group-list"></div>
+      <button id="groupCreate" class="group-create" type="button">Create group</button>
+    </div>`;
+  document.body.appendChild(modal);
+
+  const $m = (id) => modal.querySelector("#" + id);
+  const close = () => modal.remove();
+  $m("groupClose").onclick = close;
+
+  $m("groupPhoto").onclick = async () => {
+    const file = await pickImage();
+    if (!file) return;
+    try {
+      groupDraftPhoto = await squareImage(file, 512);
+      const btn = $m("groupPhoto");
+      btn.style.backgroundImage = "url(" + URL.createObjectURL(groupDraftPhoto) + ")";
+      btn.classList.add("has-photo");
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+  modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+
+  function render() {
+    const pk = $m("groupPicked");
+    pk.innerHTML = "";
+    picked.forEach((u, id) => {
+      const chip = el("button", "group-chip", nameOf(u) + " ×");
+      chip.type = "button";
+      chip.onclick = () => { picked.delete(id); render(); };
+      pk.appendChild(chip);
+    });
+
+    const list = $m("groupList");
+    list.innerHTML = "";
+    const q = $m("groupSearch").value.trim().toLowerCase();
+    const fromSearch = new Set(results.map(uidOf));
+    const contacts = chatsCache.filter((c) => !c.isGroup).map((c) => otherOf(c));
+
+    const seen = new Set();
+    const shown = [];
+    results.concat(contacts).forEach((u) => {
+      const id = uidOf(u);
+      if (seen.has(id) || id === String(me.id) || picked.has(id)) return;
+      seen.add(id);
+      const text = (nameOf(u) + " " + (u.email || "")).toLowerCase();
+      if (!q || fromSearch.has(id) || text.includes(q)) shown.push(u);
+    });
+
+    if (!shown.length) {
+      list.appendChild(el("div", "group-empty", q ? "No one found. Try the full email." : "Search for people by email."));
+      return;
+    }
+
+    shown.forEach((u) => {
+      const row = el("div", "group-row");
+      row.appendChild(avatar(u));
+      const info = el("div", "group-row-info");
+      info.appendChild(el("div", "group-row-name", nameOf(u)));
+      if (u.email) info.appendChild(el("div", "group-row-email", u.email));
+      row.appendChild(info);
+      row.appendChild(el("span", "group-row-act", "Add"));
+      row.onclick = () => { picked.set(uidOf(u), u); render(); };
+      list.appendChild(row);
+    });
+  }
+
+  let timer = null;
+  $m("groupSearch").oninput = () => {
+    clearTimeout(timer);
+    const q = $m("groupSearch").value.trim();
+    if (q.length < 3) { results = []; render(); return; }
+    render();
+    timer = setTimeout(async () => {
+      try {
+        const res = await api("/users/search?email=" + encodeURIComponent(q));
+        results = Array.isArray(res) ? res : (res.users || []);
+        render();
+      } catch (err) { /* ignore search errors */ }
+    }, 350);
+  };
+
+  $m("groupCreate").onclick = async () => {
+    const name = $m("groupName").value.trim();
+    if (!name) return toast("Give the group a name");
+    if (!picked.size) return toast("Add at least one person");
+
+    const btn = $m("groupCreate");
+    btn.disabled = true;
+
+    try {
+      const chat = await createGroupApi("/groups", {
+        method: "POST",
+        body: JSON.stringify({ name, memberIds: [...picked.keys()] })
+      });
+      close();
+      chatsKey = "";
+      await loadChats();
+      openChat(chat);
+    } catch (err) {
+      toast(err.message);
+      btn.disabled = false;
+    }
+  };
+
+  render();
+  $m("groupName").focus();
+}
+
 function otherOf(chat) {
+  if (chat.isGroup) {
+    return { _id: String(chat._id), name: chat.name || "Group", avatar: chat.avatar || "" };
+  }
   return chat.members.find((m) => m._id !== me.id) || chat.members[0];
 }
 
@@ -733,6 +1080,15 @@ function lastSeenText(user) {
 }
 
 function updateChatHeader() {
+  if (currentChat && currentChat.isGroup) {
+    const gs = $("chatStatus");
+    if (gs) {
+      gs.textContent = currentChat.members.length + " members · tap for info";
+      gs.className = "chat-presence offline";
+    }
+    return;
+  }
+
   if (!currentChat) return;
 
   const person = otherOf(currentChat);
@@ -955,10 +1311,10 @@ function buildShell() {
     <div id="messages" class="messages"></div>
 
     <div class="attach">
-      <button data-soon="File sharing">${ICON.files}<span>Files</span></button>
-      <button data-soon="Image sharing">${ICON.image}<span>Images</span></button>
-      <button data-soon="Voice notes">${ICON.audio}<span>Audio</span></button>
-      <button data-soon="Video sharing">${ICON.clip}<span>Video</span></button>
+      <button data-pick="file">${ICON.files}<span>Files</span></button>
+      <button data-pick="image">${ICON.image}<span>Images</span></button>
+      <button data-pick="audio">${ICON.audio}<span>Audio</span></button>
+      <button data-pick="video">${ICON.clip}<span>Video</span></button>
     </div>
 
     <form id="form" class="composer">
@@ -1145,6 +1501,63 @@ function wire() {
     }
   };
 
+  // Attach bar: pick a file, upload it, send it as a message
+  const picker = document.createElement("input");
+  picker.type = "file";
+  picker.hidden = true;
+  document.body.appendChild(picker);
+
+  const PICK_ACCEPT = { file: "*/*", image: "image/*", audio: "audio/*", video: "video/*" };
+
+  document.querySelector(".attach").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-pick]");
+    if (!btn || !currentChat) return;
+    picker.accept = PICK_ACCEPT[btn.dataset.pick] || "*/*";
+    picker.value = "";
+    picker.click();
+  });
+
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    if (!file || !currentChat) return;
+
+    if (file.size > 25 * 1024 * 1024) {
+      toast("File too large (max 25 MB)");
+      return;
+    }
+
+    const chatId = currentChat._id;
+    toast("Uploading " + file.name + "...");
+
+    try {
+      const up = await uploadMedia(file);
+
+      await api("/chats/" + chatId + "/messages", {
+        method: "POST",
+        body: JSON.stringify({
+          type: up.kind,
+          mediaUrl: up.url,
+          fileName: up.name,
+          fileSize: up.size
+        })
+      });
+
+      await loadMessages(true);
+      loadChats();
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+
+  // Tap the title of a group chat to see its info and change the photo
+  const headTitle = document.querySelector(".head-title");
+  if (headTitle) {
+    headTitle.style.cursor = "pointer";
+    headTitle.onclick = () => {
+      if (currentChat && currentChat.isGroup) openGroupInfo();
+    };
+  }
+
   $("back").onclick = () => {
     stopTyping();
 
@@ -1250,6 +1663,30 @@ async function start() {
     loadChats().catch(console.error);
   });
 
+    // Group events from the server
+  socket.on("group:created", () => {
+    chatsKey = "";
+    loadChats().catch(console.error);
+  });
+
+  socket.on("group:updated", (chat) => {
+    chatsKey = "";
+    if (currentChat && chat && String(currentChat._id) === String(chat._id)) {
+      currentChat = chat;
+      $("title").textContent = nameOf(otherOf(currentChat));
+      updateChatHeader();
+    }
+    loadChats().catch(console.error);
+  });
+
+  socket.on("group:removed", (data) => {
+    if (currentChat && data && String(currentChat._id) === String(data.chatId)) {
+      toast("You are no longer in this group");
+      $("back").click();
+    }
+    chatsKey = "";
+    loadChats().catch(console.error);
+  });
   socket.on("receipt-update", (data) => {
     if (
       currentChat &&
@@ -1291,7 +1728,7 @@ async function start() {
 
 function matchesFilter(c) {
   if (activeFilter === "All") return true;
-  if (activeFilter === "Groups") return c.members.length > 2;
+  if (activeFilter === "Groups") return c.isGroup || c.members.length > 2;
   return false;
 }
 
@@ -1349,6 +1786,16 @@ function renderChats() {
   const box = $("chats");
   box.innerHTML = "";
 
+    if (activeFilter === "Groups") {
+    const add = el("div", "chat-item new-group-row");
+    add.appendChild(el("div", "new-group-plus", "+"));
+    const info = el("div", "chat-body");
+    info.appendChild(el("div", "chat-name", "New group"));
+    info.appendChild(el("div", "chat-msg", "Pick a name and add people"));
+    add.appendChild(info);
+    add.onclick = openGroupModal;
+    box.appendChild(add);
+  }
   const list = chatsCache.filter(matchesFilter);
 
   if (!list.length) {
@@ -1377,7 +1824,7 @@ function renderChats() {
     const body = el("div", "chat-body");
     body.appendChild(el("div", "chat-name", nameOf(other)));
     body.appendChild(el("div", "chat-msg",
-      c.lastMessage ? c.lastMessage.text : "No messages yet"
+      previewOf(c)
     ));
 
     row.appendChild(body);
@@ -1400,7 +1847,7 @@ async function loadChats() {
     c._id,
     c.lastMessage && c.lastMessage.text,
     c.updatedAt,
-    c.members.map((m) => m.avatar)
+    c.members.map((m) => m.avatar), c.name, c.avatar, c.members.length, c.lastMessage && c.lastMessage.type
   ])) + activeFilter + (currentChat ? currentChat._id : "");
 
   if (key === chatsKey) return;
@@ -1448,6 +1895,10 @@ async function openChat(chat) {
   msgsKey = "";
 
   $("title").textContent = nameOf(otherOf(chat));
+  ["voiceCallBtn", "videoCallBtn"].forEach((id) => {
+    const b = $(id);
+    if (b) b.style.display = chat.isGroup ? "none" : "";
+  });
   updateChatHeader();
   document.body.classList.add("chat-open");
 

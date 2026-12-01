@@ -527,3 +527,31 @@ body.chat-open .bottom-nav { display:none; }
   background: #34445d;
   font-size: 12px;
 }
+
+/* groups */
+.new-group-plus{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:600;background:rgba(124,92,255,.18);color:#7c5cff;flex:none;margin-right:12px}
+.group-card{max-height:85vh;overflow-y:auto}
+.group-picked{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.group-chip{border:0;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;background:rgba(124,92,255,.18);color:inherit}
+.group-list{max-height:220px;overflow-y:auto;margin:6px 0}
+.group-row{display:flex;align-items:center;gap:10px;padding:8px 4px;cursor:pointer;border-radius:10px}
+.group-row:active{background:rgba(127,127,127,.15)}
+.group-row-info{flex:1;min-width:0}
+.group-row-name{font-weight:600}
+.group-row-email{font-size:12px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.group-row-act{font-size:13px;opacity:.8}
+.group-empty{padding:12px 4px;opacity:.7;font-size:14px}
+.group-create{width:100%;margin-top:12px;padding:12px;border:0;border-radius:12px;font-weight:600;font-size:15px;cursor:pointer;background:#7c5cff;color:#fff}
+.group-create:disabled{opacity:.6}
+
+/* group photo */
+.group-photo-row{display:flex;align-items:center;gap:12px;margin:8px 0 12px}
+.group-photo{width:64px;height:64px;border-radius:50%;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;background:rgba(124,92,255,.18) center/cover no-repeat;color:#7c5cff;flex:none}
+.group-photo svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.8}
+.group-photo.has-photo svg{display:none}
+.gi-photo-box{display:flex;justify-content:center;margin:6px 0 8px}
+.gi-photo{width:110px;height:110px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;color:#fff}
+.gi-photo img{width:100%;height:100%;object-fit:cover}
+.gi-change{display:block;margin:0 auto 10px;border:0;background:none;color:#7c5cff;font-weight:600;cursor:pointer;font-size:14px}
+#groupInfo h3,#groupInfo p{text-align:center;margin:4px 0}
+.gi-leave{background:#e5484d}

@@ -12,7 +12,7 @@ router.get("/", async (req, res, next) => {
   try {
     const chats = await Chat.find({ members: req.user._id })
       .populate("members", person)
-      .populate({ path: "lastMessage", select: "text sender createdAt" })
+      .populate({ path: "lastMessage", select: "text type sender createdAt" })
       .sort({ updatedAt: -1 });
     res.json(chats);
   } catch (err) {
@@ -66,30 +66,53 @@ router.get("/:id/messages", async (req, res, next) => {
   }
 });
 
-// Send a message
+// Send a message (text or media)
+const MESSAGE_TYPES = ["text", "image", "video", "audio", "file"];
+
 router.post("/:id/messages", async (req, res, next) => {
   try {
     const chat = await getMyChat(req, res);
     if (!chat) return;
-    const text = String(req.body.text || "").trim();
-    if (!text) return res.status(400).json({ error: "Message is empty" });
 
-    let message = await Message.create({ chat: chat._id, sender: req.user._id, text });
+    const text = String(req.body.text || "").trim();
+    const type = MESSAGE_TYPES.includes(req.body.type) ? req.body.type : "text";
+    const mediaUrl = String(req.body.mediaUrl || "").trim();
+    const fileName = String(req.body.fileName || "").slice(0, 200);
+    const fileSize = Number(req.body.fileSize) || 0;
+
+    if (type === "text") {
+      if (!text) return res.status(400).json({ error: "Message is empty" });
+    } else {
+      // Only accept files that were uploaded to your own Cloudinary account
+      const allowed = `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/`;
+      if (!mediaUrl.startsWith(allowed)) {
+        return res.status(400).json({ error: "Invalid media URL" });
+      }
+    }
+
+    let message = await Message.create({
+      chat: chat._id,
+      sender: req.user._id,
+      text,
+      type,
+      mediaUrl: type === "text" ? "" : mediaUrl,
+      fileName,
+      fileSize,
+    });
+
     chat.lastMessage = message._id;
     await chat.save();
     message = await message.populate("sender", "name avatar");
 
-// Notify everyone currently connected to this conversation.
-const io = req.app.get("io");
+    const io = req.app.get("io");
+    if (io) {
+      io.to(`chat:${chat._id}`).emit("new-message", {
+        chatId: String(chat._id),
+        message,
+      });
+    }
 
-if (io) {
-  io.to(`chat:${chat._id}`).emit("new-message", {
-    chatId: String(chat._id),
-    message,
-  });
-}
-
-res.status(201).json(message);
+    res.status(201).json(message);
   } catch (err) {
     next(err);
   }

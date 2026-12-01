@@ -24,6 +24,8 @@ app.use("/api/users", currentUser, require("./modules/users/user.routes"));
 
 // Chats and messages
 app.use("/api/chats", currentUser, require("./modules/chats/chat.routes"));
+app.use("/api/groups", currentUser, require("./modules/groups/group.routes"));
+app.use("/api/media", currentUser, require("./modules/media/media.routes"));
 
 app.use((req, res) => {
   res.status(404).json({ error: "Not found" });

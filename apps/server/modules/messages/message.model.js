@@ -7,6 +7,11 @@ const messageSchema = new mongoose.Schema(
     text: { type: String, default: "" },
     type: { type: String, enum: ["text", "image", "video", "audio", "file"], default: "text" },
     mediaUrl: { type: String, default: "" },
+    mediaUrl: { type: String, default: "" },
+    fileName: { type: String, default: "" },
+    fileName: { type: String, default: "" },
+    fileSize: { type: Number, default: 0 },
+    fileSize: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
