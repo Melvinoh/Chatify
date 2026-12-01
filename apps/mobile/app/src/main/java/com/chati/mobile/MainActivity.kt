@@ -1,6 +1,6 @@
 package com.chati.mobile
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,7 +13,7 @@ import com.clerk.api.auth.HostedAuthMode
 import com.clerk.api.network.serialization.onFailure
 import kotlinx.coroutines.launch
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
 
