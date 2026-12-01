@@ -10,3 +10,10 @@ node_modules/
 *.tmp
 .DS_Store
 project_dump.txt
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
