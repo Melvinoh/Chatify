@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.chati.mobile"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.chati.mobile"
