@@ -2,6 +2,7 @@ package com.chati.mobile
 
 import androidx.activity.ComponentActivity
 import android.os.Bundle
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -11,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import com.clerk.api.Clerk
 import com.clerk.api.auth.HostedAuthMode
 import com.clerk.api.network.serialization.onFailure
+import com.clerk.api.network.serialization.onSuccess
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -86,6 +88,10 @@ class MainActivity : ComponentActivity() {
                         Toast.LENGTH_LONG
                     ).show()
                 }
+
+                result.onSuccess {
+                    openHome()
+                }
             } catch (error: Exception) {
                 Toast.makeText(
                     this@MainActivity,
@@ -94,6 +100,11 @@ class MainActivity : ComponentActivity() {
                 ).show()
             }
         }
+    }
+
+    private fun openHome() {
+        startActivity(Intent(this@MainActivity, HomeActivity::class.java))
+        finish()
     }
 
     override fun onDestroy() {
