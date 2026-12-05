@@ -100,5 +100,4 @@ class MainActivity : ComponentActivity() {
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
-    showhomescreen
 }
