@@ -5,7 +5,7 @@
     <application
         android:name=".ChatiApplication"
         android:allowBackup="true"
-        android:label="CHATI"
+        android:label="CHATIFY"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"

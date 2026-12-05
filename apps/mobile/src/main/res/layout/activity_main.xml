@@ -68,7 +68,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="GETTING THINGS READY..."
+            android:text="Buffering..."
             android:textColor="#8494B8"
             android:textSize="10sp"
             android:letterSpacing="0.15" />
