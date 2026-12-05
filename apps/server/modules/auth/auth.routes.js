@@ -9,7 +9,7 @@ router.get("/me", currentUser, (req, res) => {
     email: req.user.email || null,
     name: req.user.name || null,
     phone: req.user.phone || "",
-    about: req.user.about || "Hey there! I am using Chati.",
+    about: req.user.about || "chati is the best i have seen",
     avatar: req.user.avatar || null,
   });
 });

@@ -20,6 +20,9 @@ let chatsKey = "";
 let msgsKey = "";
 let pendingAvatar = null;
 let toastTimer;
+let statusCache = [];
+let statusViewerList = [];
+let statusViewerIndex = 0;
 
 const ICON = {
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
@@ -1285,12 +1288,66 @@ function buildShell() {
     <section class="stories" id="stories"></section>
     <nav class="pills" id="pills"></nav>
     <main class="chat-list" id="chats"></main>
+    <main class="updates-page hidden" id="updatesPage">
+      <div class="updates-intro">
+        <h2>Status</h2>
+        
+      </div>
+
+      <div class="updates-create">
+        <div class="updates-own-avatar" id="myStatusAvatar"></div>
+        <div class="updates-create-text">
+          <b>My status</b>
+          <span id="myStatusCaption">Tap to add a status</span>
+        </div>
+        <button class="updates-add status-write" id="statusTextBtn" aria-label="Write text status">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20z"/>
+            <path d="M14.5 6.5l3 3"/>
+          </svg>
+        </button>
+        <button class="updates-add status-camera" id="statusPhotoBtn" aria-label="Add photo or video">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 8a2 2 0 0 1 2-2h3l1.5-2h5L16 6h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+        </button>
+      </div>
+
+      <input id="statusImageInput" type="file" accept="image/*" hidden />
+      <input id="statusVideoInput" type="file" accept="video/*" hidden />
+
+      <div class="updates-section">
+        <h3>Recent updates</h3>
+        <div id="recentStatuses"></div>
+      </div>
+
+      <div class="updates-section">
+        <h3>Viewed updates</h3>
+        <div id="viewedStatuses"></div>
+      </div>
+
+      <div id="statusViewer" class="status-viewer hidden">
+        <div class="status-viewer-top">
+          <div id="statusProgress" class="status-progress"></div>
+          <div class="status-viewer-user">
+            <b id="statusViewerName"></b>
+            <span id="statusViewerTime"></span>
+          </div>
+          <button id="statusViewerClose" class="status-viewer-close">×</button>
+        </div>
+        <button id="statusPrevious" class="status-side previous">‹</button>
+        <div id="statusViewerContent" class="status-viewer-content"></div>
+        <button id="statusNext" class="status-side next">›</button>
+        <div class="status-viewer-bottom" id="statusViewerCaption"></div>
+      </div>
+    </main>
 
     <footer class="bottom-nav">
       <div class="tabs">
-        <button class="tab active">${ICON.chats}<span>Chats</span></button>
+        <button class="tab active" data-page="chats">${ICON.chats}<span>Chats</span></button>
         <button class="tab" data-soon="Calls">${ICON.call}<span>Call</span></button>
-        <button class="tab" data-soon="Updates">${ICON.updates}<span>Updates</span></button>
+        <button class="tab" data-page="updates">${ICON.updates}<span>Updates</span></button>
         <button class="tab" id="profileBtn">${ICON.profile}<span>Profile</span></button>
       </div>
       <button class="fab" id="fab" aria-label="New chat">${ICON.plus}</button>
@@ -1380,6 +1437,49 @@ function buildShell() {
 /* EVENTS */
 
 function wire() {
+  document.querySelectorAll(".tab[data-page]").forEach(button => {
+    button.onclick = () => {
+      const page = button.dataset.page;
+      document.querySelectorAll(".tab[data-page]").forEach(tab =>
+        tab.classList.toggle("active", tab === button)
+      );
+
+      const updates = page === "updates";
+      $("updatesPage").classList.toggle("hidden", !updates);
+      $("stories").classList.toggle("hidden", updates);
+      $("pills").classList.toggle("hidden", updates);
+      $("chats").classList.toggle("hidden", updates);
+      $("search").classList.add("hidden");
+      $("results").innerHTML = "";
+      $("fab").classList.toggle("hidden", updates);
+      document.querySelector(".topbar h1").textContent = updates ? "Updates" : "Chats";
+
+      if (updates) loadStatuses().catch(err => toast(err.message));
+    };
+  });
+
+  $("statusTextBtn").onclick = createTextStatus;
+  $("statusPhotoBtn").onclick = () => {
+    const choice = confirm("Choose OK for a photo, or Cancel for a video.");
+    $(choice ? "statusImageInput" : "statusVideoInput").click();
+  };
+
+  $("statusImageInput").onchange = event => {
+    const file = event.target.files[0];
+    if (file) createMediaStatus(file, "image");
+    event.target.value = "";
+  };
+
+  $("statusVideoInput").onchange = event => {
+    const file = event.target.files[0];
+    if (file) createMediaStatus(file, "video");
+    event.target.value = "";
+  };
+
+  $("statusViewerClose").onclick = closeStatusViewer;
+  $("statusPrevious").onclick = () => showStatusAt(statusViewerIndex - 1);
+  $("statusNext").onclick = () => showStatusAt(statusViewerIndex + 1);
+
   document.querySelectorAll("[data-soon]").forEach((b) => {
     b.onclick = () => toast(b.dataset.soon + " is coming soon");
   });
@@ -1663,6 +1763,11 @@ async function start() {
     loadChats().catch(console.error);
   });
 
+  // Personal notification also works when the conversation is not open.
+  socket.on("chat-notification", () => {
+    loadChats().catch(console.error);
+  });
+
     // Group events from the server
   socket.on("group:created", () => {
     chatsKey = "";
@@ -1724,6 +1829,439 @@ async function start() {
   }, 3000);
 }
 
+/* CHATI UPDATES FEATURE */
+
+
+let statusTimer = null;
+let statusStartedAt = 0;
+let statusDuration = 5000;
+let statusTouchStartX = 0;
+let statusTouchStartY = 0;
+
+function stopStatusTimer() {
+  if (statusTimer) {
+    clearInterval(statusTimer);
+    statusTimer = null;
+  }
+}
+
+function groupStatuses(statuses) {
+  const map = new Map();
+
+  statuses.forEach(status => {
+    const user = status.user || {};
+    const id = String(user._id || user);
+
+    if (!map.has(id)) map.set(id, { user, items: [] });
+    map.get(id).items.push(status);
+  });
+
+  return [...map.values()].sort((a, b) =>
+    new Date(b.items[b.items.length - 1].createdAt) -
+    new Date(a.items[a.items.length - 1].createdAt)
+  );
+}
+
+async function loadStatuses() {
+  statusCache = await api("/status");
+  renderStatusSections();
+  renderStories();
+}
+
+function renderStatusSections() {
+  const own = statusCache.filter(status =>
+    String(status.user?._id || status.user) === String(me?._id)
+  );
+
+  $("myStatusCaption").textContent = own.length
+    ? own.length + " status update" +
+      (own.length === 1 ? "" : "s") + " · expires after 24 hours"
+    : "Tap to add a status";
+
+  const myAvatar = $("myStatusAvatar");
+  myAvatar.innerHTML = "";
+
+  if (me?.avatar) {
+    const img = el("img");
+    img.src = me.avatar;
+    img.alt = "My profile photo";
+    myAvatar.appendChild(img);
+  } else {
+    myAvatar.textContent = initials(me?.name || "You");
+  }
+
+  myAvatar.classList.toggle("has-status", own.length > 0);
+
+  $("recentStatuses").innerHTML = "";
+  $("viewedStatuses").innerHTML = "";
+
+  const contacts = groupStatuses(statusCache.filter(status =>
+    String(status.user?._id || status.user) !== String(me?._id)
+  ));
+
+  let recentCount = 0;
+  let viewedCount = 0;
+
+  contacts.forEach(group => {
+    const allViewed = group.items.every(status =>
+      (status.viewers || []).some(viewer =>
+        String(viewer.user?._id || viewer.user) === String(me?._id)
+      )
+    );
+
+    const row = el("div", "updates-contact");
+    const photo = el("div", "updates-contact-avatar");
+
+    if (group.user.avatar) {
+      const img = el("img");
+      img.src = group.user.avatar;
+      img.alt = nameOf(group.user);
+      photo.appendChild(img);
+    } else {
+      photo.textContent = initials(nameOf(group.user));
+      photo.style.background = colorFor(nameOf(group.user));
+    }
+
+    photo.classList.toggle("viewed", allViewed);
+
+    const info = el("div", "updates-contact-info");
+    info.appendChild(el("b", "", nameOf(group.user)));
+    info.appendChild(el("span", "",
+      group.items.length + " update" +
+      (group.items.length === 1 ? "" : "s") + " · " +
+      new Date(group.items[group.items.length - 1].createdAt)
+        .toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    ));
+
+    row.append(photo, info);
+    row.onclick = () => openStatusGroup(group.items);
+
+    if (allViewed) {
+      $("viewedStatuses").appendChild(row);
+      viewedCount++;
+    } else {
+      $("recentStatuses").appendChild(row);
+      recentCount++;
+    }
+  });
+
+  if (!recentCount) {
+    $("recentStatuses").appendChild(
+      el("div", "updates-empty", "No new updates")
+    );
+  }
+
+  if (!viewedCount) {
+    $("viewedStatuses").appendChild(
+      el("div", "updates-empty", "Viewed updates will appear here")
+    );
+  }
+}
+
+async function createTextStatus() {
+  const text = prompt("What's on your mind?");
+  if (!text || !text.trim()) return;
+
+  try {
+    await api("/status", {
+      method: "POST",
+      body: JSON.stringify({
+        type: "text",
+        text: text.trim()
+      })
+    });
+
+    toast("Status posted");
+    await loadStatuses();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function createMediaStatus(file, type) {
+  if (file.size > 25 * 1024 * 1024) {
+    toast("Maximum upload size is 25 MB");
+    return;
+  }
+
+  try {
+    toast("Uploading status...");
+    const uploaded = await uploadMedia(file);
+
+    await api("/status", {
+      method: "POST",
+      body: JSON.stringify({
+        type,
+        mediaUrl: uploaded.url,
+        fileName: uploaded.name || file.name
+      })
+    });
+
+    toast("Status posted");
+    await loadStatuses();
+  } catch (err) {
+    toast(err.message || "Could not upload status");
+  }
+}
+
+function openStatusGroup(items) {
+  stopStatusTimer();
+
+  statusViewerList = [...items].sort(
+    (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
+  );
+
+  showStatusAt(0);
+}
+
+function updateStatusProgress() {
+  const elapsed = Date.now() - statusStartedAt;
+  const progress = Math.min(100, elapsed / statusDuration * 100);
+
+  const bars = $("statusProgress").children;
+
+  Array.from(bars).forEach((bar, i) => {
+    const fill = bar.querySelector("span");
+    if (!fill) return;
+
+    if (i < statusViewerIndex) {
+      fill.style.width = "100%";
+    } else if (i === statusViewerIndex) {
+      fill.style.width = progress + "%";
+    } else {
+      fill.style.width = "0%";
+    }
+  });
+
+  if (elapsed >= statusDuration) {
+    stopStatusTimer();
+    showStatusAt(statusViewerIndex + 1);
+  }
+}
+
+function startStatusTimer(duration) {
+  stopStatusTimer();
+
+  statusDuration = duration;
+  statusStartedAt = Date.now();
+
+  statusTimer = setInterval(updateStatusProgress, 50);
+}
+
+function showStatusControls(status, own) {
+  const top = $("statusViewer").querySelector(".status-viewer-top");
+  const bottom = $("statusViewerCaption");
+
+  let controls = $("statusOwnerControls");
+
+  if (controls) controls.remove();
+
+  if (!own) return;
+
+  controls = el("div", "status-owner-controls");
+  controls.id = "statusOwnerControls";
+
+  const viewers = el("button", "status-owner-button",
+    "◉ " + (status.viewers || []).length + " views"
+  );
+
+  viewers.onclick = () => {
+    const names = (status.viewers || []).map(viewer => {
+      const person = viewer.user || {};
+      return nameOf(person) + " · " +
+        new Date(viewer.viewedAt).toLocaleString();
+    });
+
+    alert(names.length
+      ? "Viewed by:\n\n" + names.join("\n")
+      : "Nobody has viewed this status yet."
+    );
+  };
+
+  const remove = el("button", "status-owner-button status-delete",
+    "Delete"
+  );
+
+  remove.onclick = async () => {
+    if (!confirm("Delete this status permanently?")) return;
+
+    try {
+      await api("/status/" + status._id, { method: "DELETE" });
+
+      statusCache = statusCache.filter(
+        item => String(item._id) !== String(status._id)
+      );
+
+      statusViewerList = statusViewerList.filter(
+        item => String(item._id) !== String(status._id)
+      );
+
+      toast("Status deleted");
+
+      if (!statusViewerList.length) {
+        closeStatusViewer();
+      } else {
+        showStatusAt(Math.min(
+          statusViewerIndex,
+          statusViewerList.length - 1
+        ));
+      }
+
+      renderStatusSections();
+      renderStories();
+    } catch (err) {
+      toast(err.message || "Could not delete status");
+    }
+  };
+
+  controls.append(viewers, remove);
+  top.appendChild(controls);
+}
+
+async function showStatusAt(index) {
+  stopStatusTimer();
+
+  if (index < 0 || index >= statusViewerList.length) {
+    closeStatusViewer();
+    return;
+  }
+
+  statusViewerIndex = index;
+
+  const status = statusViewerList[index];
+  const user = status.user || {};
+  const content = $("statusViewerContent");
+
+  $("statusViewer").classList.remove("hidden");
+  $("statusViewerName").textContent = nameOf(user);
+  $("statusViewerTime").textContent =
+    new Date(status.createdAt).toLocaleString();
+
+  $("statusViewerCaption").textContent = status.text || "";
+  content.innerHTML = "";
+
+  $("statusProgress").innerHTML = "";
+
+  statusViewerList.forEach((item, i) => {
+    const bar = el("div", "status-progress-bar");
+    const fill = el("span");
+
+    if (i < index) fill.style.width = "100%";
+
+    bar.appendChild(fill);
+    $("statusProgress").appendChild(bar);
+  });
+
+  const own = String(user._id || user) === String(me?._id);
+
+  showStatusControls(status, own);
+
+  if (status.type === "image") {
+    const img = el("img");
+    img.src = status.mediaUrl;
+    img.alt = "Status photo";
+    content.appendChild(img);
+    startStatusTimer(5000);
+
+  } else if (status.type === "video") {
+    const video = el("video");
+    video.src = status.mediaUrl;
+    video.controls = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.preload = "auto";
+
+    content.appendChild(video);
+
+    video.onended = () => {
+      if (statusViewerList[statusViewerIndex]?._id === status._id) {
+        showStatusAt(statusViewerIndex + 1);
+      }
+    };
+
+    video.onloadedmetadata = () => {
+      if (video.duration && Number.isFinite(video.duration)) {
+        statusDuration = Math.max(1000, video.duration * 1000);
+        statusStartedAt = Date.now();
+      }
+    };
+
+    startStatusTimer(15000);
+
+    video.play().catch(() => {});
+
+  } else {
+    const text = el("div", "status-text-content", status.text);
+    content.appendChild(text);
+    startStatusTimer(7000);
+  }
+
+  const oldViewer = $("statusTouchArea");
+  if (oldViewer) oldViewer.remove();
+
+  const touchArea = el("div", "status-touch-area");
+  touchArea.id = "statusTouchArea";
+
+  touchArea.addEventListener("touchstart", event => {
+    statusTouchStartX = event.changedTouches[0].clientX;
+    statusTouchStartY = event.changedTouches[0].clientY;
+  }, { passive: true });
+
+  touchArea.addEventListener("touchend", event => {
+    const dx = event.changedTouches[0].clientX - statusTouchStartX;
+    const dy = event.changedTouches[0].clientY - statusTouchStartY;
+
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
+      if (dx < 0) showStatusAt(statusViewerIndex + 1);
+      else showStatusAt(statusViewerIndex - 1);
+    }
+  }, { passive: true });
+
+  content.appendChild(touchArea);
+
+  if (!own) {
+    try {
+      await api("/status/" + status._id + "/view", {
+        method: "POST"
+      });
+
+      const viewer = status.viewers || [];
+
+      if (!viewer.some(v =>
+        String(v.user?._id || v.user) === String(me?._id)
+      )) {
+        viewer.push({
+          user: me._id,
+          viewedAt: new Date()
+        });
+      }
+
+      status.viewers = viewer;
+      renderStatusSections();
+
+    } catch (err) {
+      console.warn("Could not record status view:", err.message);
+    }
+  }
+}
+
+function closeStatusViewer() {
+  stopStatusTimer();
+
+  $("statusViewer").classList.add("hidden");
+
+  const video = $("statusViewerContent").querySelector("video");
+  if (video) {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  }
+
+  $("statusViewerContent").innerHTML = "";
+
+  loadStatuses().catch(() => {});
+}
+
 /* CHATS */
 
 function matchesFilter(c) {
@@ -1752,32 +2290,44 @@ function renderPills() {
 
 function renderStories() {
   const box = $("stories");
+  if (!box) return;
   box.innerHTML = "";
 
+  const own = statusCache.filter(status =>
+    String(status.user?._id || status.user) === String(me?._id)
+  );
+
   const you = el("div", "story you");
-  you.appendChild(el("div", "thumb", "+"));
+  you.appendChild(el("div", "thumb", own.length ? "●" : initials(me?.name || "You")));
   you.appendChild(el("span", "name", "You"));
-  you.onclick = openProfile;
+  you.onclick = () => {
+    if (own.length) openStatusGroup(own);
+    else createTextStatus();
+  };
   box.appendChild(you);
 
-  chatsCache.slice(0, 8).forEach((c) => {
-    const o = otherOf(c);
+  const groups = groupStatuses(statusCache.filter(status =>
+    String(status.user?._id || status.user) !== String(me?._id)
+  ));
+
+  groups.slice(0, 8).forEach(group => {
+    const user = group.user;
     const st = el("div", "story");
     const th = el("div", "thumb");
 
-    if (o.avatar) {
+    if (user.avatar) {
       const img = el("img");
-      img.src = o.avatar;
-      img.alt = nameOf(o);
+      img.src = user.avatar;
+      img.alt = nameOf(user);
       th.appendChild(img);
     } else {
-      th.textContent = initials(nameOf(o));
-      th.style.backgroundColor = colorFor(nameOf(o));
+      th.textContent = initials(nameOf(user));
+      th.style.backgroundColor = colorFor(nameOf(user));
     }
 
     st.appendChild(th);
-    st.appendChild(el("span", "name", nameOf(o).split(" ")[0].slice(0, 8)));
-    st.onclick = () => openChat(c);
+    st.appendChild(el("span", "name", nameOf(user).split(" ")[0].slice(0, 8)));
+    st.onclick = () => openStatusGroup(group.items);
     box.appendChild(st);
   });
 }
@@ -1785,6 +2335,15 @@ function renderStories() {
 function renderChats() {
   const box = $("chats");
   box.innerHTML = "";
+
+  const totalUnread = chatsCache.reduce(
+    (total, chat) => total + (Number(chat.unreadCount) || 0),
+    0
+  );
+
+  document.title = totalUnread
+    ? "(" + totalUnread + ") CHATI"
+    : "CHATI — Connect instantly";
 
     if (activeFilter === "Groups") {
     const add = el("div", "chat-item new-group-row");
@@ -1833,6 +2392,15 @@ function renderChats() {
     meta.appendChild(el("span", "", fmtAgo(
       c.updatedAt || (c.lastMessage && c.lastMessage.createdAt)
     )));
+
+    const unread = Number(c.unreadCount) || 0;
+    if (unread > 0) {
+      meta.appendChild(el(
+        "span",
+        "unread-badge",
+        unread > 99 ? "99+" : String(unread)
+      ));
+    }
 
     row.appendChild(meta);
     row.onclick = () => openChat(c);
@@ -1913,17 +2481,92 @@ async function openChat(chat) {
   await loadMessages(true);
 }
 
+
+function formatMediaSize(bytes) {
+  const size = Number(bytes) || 0;
+  if (size < 1024) return size + " B";
+  if (size < 1024 * 1024) return (size / 1024).toFixed(1) + " KB";
+  return (size / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function createMediaContent(message) {
+  const url = message.mediaUrl;
+  if (!url) return null;
+
+  const media = document.createElement("div");
+  media.className = "media-preview";
+
+  if (message.type === "image") {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = message.fileName || "Shared image";
+    img.loading = "lazy";
+
+    link.appendChild(img);
+    media.appendChild(link);
+  } else if (message.type === "video") {
+    const video = document.createElement("video");
+    video.src = url;
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    media.appendChild(video);
+  } else if (message.type === "audio") {
+    const audio = document.createElement("audio");
+    audio.src = url;
+    audio.controls = true;
+    audio.preload = "metadata";
+    media.appendChild(audio);
+  } else {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.className = "document-preview";
+
+    const icon = document.createElement("span");
+    icon.className = "document-icon";
+    icon.textContent = "📄";
+
+    const details = document.createElement("div");
+    details.className = "document-details";
+
+    const name = document.createElement("strong");
+    name.textContent = message.fileName || "Shared document";
+
+    const size = document.createElement("span");
+    size.textContent = formatMediaSize(message.fileSize);
+
+    details.appendChild(name);
+    details.appendChild(size);
+    link.appendChild(icon);
+    link.appendChild(details);
+    media.appendChild(link);
+  }
+
+  return media;
+}
+
+
 async function loadMessages(scrollDown) {
   if (!currentChat) return;
 
   const msgs = await api("/chats/" + currentChat._id + "/messages");
 
   const key = currentChat._id + ":" + msgs.map((m) =>
-    m._id + ":" + (m.deliveredAt || "") + ":" + (m.readAt || "")
+    [
+      m._id, m.text || "", m.type || "text", m.mediaUrl || "",
+      m.fileName || "", m.fileSize || 0,
+      m.deliveredAt || "", m.readAt || ""
+    ].join(":")
   ).join(",");
 
   if (key === msgsKey) return;
-
   msgsKey = key;
 
   const box = $("messages");
@@ -1944,7 +2587,9 @@ async function loadMessages(scrollDown) {
       }
     }
 
-    const mine = m.sender && m.sender._id === me.id;
+    const mine = m.sender &&
+      String(m.sender._id) === String(me.id);
+
     const row = el("div", "row " + (mine ? "mine" : "theirs"));
 
     if (!mine) {
@@ -1953,8 +2598,23 @@ async function loadMessages(scrollDown) {
     }
 
     const wrap = el("div", "wrap");
+    const bubble = el("div", "msg " + (mine ? "mine" : "theirs"));
 
-    wrap.appendChild(el("div", "msg " + (mine ? "mine" : "theirs"), m.text));
+    if (m.type && m.type !== "text") {
+      bubble.classList.add("has-media");
+
+      const mediaContent = createMediaContent(m);
+      if (mediaContent) bubble.appendChild(mediaContent);
+
+      if (m.text) {
+        bubble.appendChild(el("div", "msg-text", m.text));
+      }
+    } else {
+      bubble.textContent = m.text || "";
+    }
+
+    wrap.appendChild(bubble);
+
     const time = el("div", "time", fmtTime(m.createdAt));
 
     if (mine) {
@@ -1974,7 +2634,6 @@ async function loadMessages(scrollDown) {
     }
 
     wrap.appendChild(time);
-
     row.appendChild(wrap);
     box.appendChild(row);
   });
@@ -1983,3 +2642,4 @@ async function loadMessages(scrollDown) {
     box.scrollTop = box.scrollHeight;
   }
 }
+

@@ -10,10 +10,11 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-// Keep the file in memory, max 25 MB
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024 },
+  limits: {
+    fileSize: 25 * 1024 * 1024,
+  },
 });
 
 function kindFromMime(mime = "") {
@@ -25,22 +26,51 @@ function kindFromMime(mime = "") {
 
 router.post("/upload", upload.single("file"), (req, res) => {
   if (!req.file) {
-    return res.status(400).json({ error: "No file received" });
+    return res.status(400).json({
+      error: "No file received",
+    });
+  }
+
+  if (
+    !process.env.CLOUDINARY_CLOUD_NAME ||
+    !process.env.CLOUDINARY_API_KEY ||
+    !process.env.CLOUDINARY_API_SECRET
+  ) {
+    return res.status(500).json({
+      error: "Cloudinary configuration is incomplete",
+    });
   }
 
   const stream = cloudinary.uploader.upload_stream(
-    { folder: "chati", resource_type: "auto" },
+    {
+      folder: "chati",
+      resource_type: "auto",
+    },
     (err, result) => {
       if (err) {
-        console.error("Cloudinary error:", err.message);
-        return res.status(500).json({ error: "Upload failed" });
+        console.error("Cloudinary upload error:", err.message);
+
+        if (!res.headersSent) {
+          return res.status(502).json({
+            error: "Upload failed: " + err.message,
+          });
+        }
+        return;
       }
-      res.json({
+
+      if (!result || !result.secure_url) {
+        return res.status(502).json({
+          error: "Cloudinary did not return a file URL",
+        });
+      }
+
+      return res.status(201).json({
         url: result.secure_url,
         publicId: result.public_id,
         kind: kindFromMime(req.file.mimetype),
         name: req.file.originalname,
         size: req.file.size,
+        mimeType: req.file.mimetype,
       });
     }
   );
@@ -48,11 +78,28 @@ router.post("/upload", upload.single("file"), (req, res) => {
   stream.end(req.file.buffer);
 });
 
-// Handle multer errors (e.g. file too large)
+// Handle Multer errors
 router.use((err, req, res, next) => {
-  if (err.code === "LIMIT_FILE_SIZE") {
-    return res.status(413).json({ error: "File too large (max 25 MB)" });
+  if (err instanceof multer.MulterError) {
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({
+        error: "File too large (max 25 MB)",
+      });
+    }
+
+    return res.status(400).json({
+      error: err.message,
+    });
   }
+
+  console.error("Media route error:", err);
+
+  if (!res.headersSent) {
+    return res.status(500).json({
+      error: "Media upload failed",
+    });
+  }
+
   next(err);
 });
 

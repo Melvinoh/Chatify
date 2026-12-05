@@ -35,6 +35,9 @@ async function loadGroup(req, res, adminOnly = false) {
     members: req.user._id,
   });
   if (!chat) {
+    console.log("GROUP 404 | id:", req.params.id, "| me:", String(req.user._id), "| exists:", !!raw, "| isGroup:", raw && raw.isGroup, "| members:", raw && raw.members.map(String));
+    const raw = await Chat.findById(req.params.id).select("isGroup members");
+    console.log("GROUP 404 | id:", req.params.id, "| me:", String(req.user._id), "| exists:", !!raw, "| isGroup:", raw && raw.isGroup, "| members:", raw && raw.members.map(String));
     res.status(404).json({ error: "Group not found" });
     return null;
   }

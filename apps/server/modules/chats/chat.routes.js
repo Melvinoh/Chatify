@@ -2,6 +2,7 @@ const { Router } = require("express");
 const mongoose = require("mongoose");
 const Chat = require("./chat.model");
 const Message = require("../messages/message.model");
+const ChatRead = require("./chat-read.model");
 const User = require("../users/user.model");
 
 const router = Router();
@@ -14,7 +15,29 @@ router.get("/", async (req, res, next) => {
       .populate("members", person)
       .populate({ path: "lastMessage", select: "text type sender createdAt" })
       .sort({ updatedAt: -1 });
-    res.json(chats);
+    const chatsWithUnread = await Promise.all(
+      chats.map(async (chat) => {
+        const readState = await ChatRead.findOne({
+          chat: chat._id,
+          user: req.user._id,
+        }).lean();
+
+        const lastReadAt = readState?.lastReadAt || new Date(0);
+
+        const unreadCount = await Message.countDocuments({
+          chat: chat._id,
+          sender: { $ne: req.user._id },
+          createdAt: { $gt: lastReadAt },
+        });
+
+        return {
+          ...chat.toObject(),
+          unreadCount,
+        };
+      })
+    );
+
+    res.json(chatsWithUnread);
   } catch (err) {
     next(err);
   }
@@ -60,6 +83,14 @@ router.get("/:id/messages", async (req, res, next) => {
       .populate("sender", "name avatar")
       .sort({ createdAt: 1 })
       .limit(200);
+
+    // Loading a conversation marks its incoming messages as read.
+    await ChatRead.updateOne(
+      { chat: chat._id, user: req.user._id },
+      { $set: { lastReadAt: new Date() } },
+      { upsert: true }
+    );
+
     res.json(messages);
   } catch (err) {
     next(err);
@@ -80,10 +111,10 @@ router.post("/:id/messages", async (req, res, next) => {
     const fileName = String(req.body.fileName || "").slice(0, 200);
     const fileSize = Number(req.body.fileSize) || 0;
 
-    if (type === "text") {
+     if (type === "text") {
       if (!text) return res.status(400).json({ error: "Message is empty" });
     } else {
-      // Only accept files that were uploaded to your own Cloudinary account
+      // Only accept files uploaded to your own Cloudinary account
       const allowed = `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/`;
       if (!mediaUrl.startsWith(allowed)) {
         return res.status(400).json({ error: "Invalid media URL" });
@@ -110,6 +141,17 @@ router.post("/:id/messages", async (req, res, next) => {
         chatId: String(chat._id),
         message,
       });
+
+      // Notify every other member, including users outside the chat room.
+      for (const memberId of chat.members) {
+        const recipientId = String(memberId);
+        if (recipientId === String(req.user._id)) continue;
+
+        io.to(`user:${recipientId}`).emit("chat-notification", {
+          chatId: String(chat._id),
+          messageId: String(message._id),
+        });
+      }
     }
 
     res.status(201).json(message);

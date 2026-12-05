@@ -1,33 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1e88ff">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#080D1B" />
   <title>CHATI — Connect instantly</title>
-  <link rel="stylesheet" href="css/style.css?v=1796112478">
+  <link rel="stylesheet" href="css/style.css?v=6" />
 </head>
 <body>
-  <div id="auth"></div>
-  <div id="app" class="hidden"></div>
-
-  <script>
-    window.CHATI_PK = "pk_test_a25vd24tdnVsdHVyZS04MzkxLmNsZXJrLmFjY291bnRzLmRldiQ";
-  </script>
-
-  <script>
-    function loadChatiApp() {
-      const appScript = document.createElement("script");
-      appScript.src = "js/app.js?v=1796112478";
-      document.body.appendChild(appScript);
-    }
-
-    const socketScript = document.createElement("script");
-    socketScript.src = window.location.protocol + "//" +
-      window.location.hostname + ":5000/socket.io/socket.io.js";
-    socketScript.onload = loadChatiApp;
-    socketScript.onerror = loadChatiApp;
-    document.body.appendChild(socketScript);
-  </script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="config.js"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>
