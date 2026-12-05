@@ -24,8 +24,7 @@ class MainActivity : ComponentActivity() {
             if (showSplash) {
                 SplashScreen(onFinished = { showSplash = false })
             } else {
-                Box(Modifier.fillMaxSize().background(Color.White), Alignment.Center) {
-                    BasicText("CHATI home")
+               SignUpScreen()
                 }
             }
         }

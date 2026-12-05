@@ -1,0 +1,1 @@
+window.CHATI_PK = "pk_test_a25vd24tdnVsdHVyZS04MzkxLmNsZXJrLmFjY291bnRzLmRldiQ";

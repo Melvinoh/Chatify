@@ -17,3 +17,6 @@ project_dump.txt
 local.properties
 *.apk
 *.aab
+Chati/
+chatify/
+group_dump.txt
