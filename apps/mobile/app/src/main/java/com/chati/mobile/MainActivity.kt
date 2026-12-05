@@ -4,14 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.chati.mobile.ui.screens.Singup.SignUpScreen
 import com.chati.mobile.ui.screens.splash.SplashScreen
 
 class MainActivity : ComponentActivity() {
@@ -24,8 +22,7 @@ class MainActivity : ComponentActivity() {
             if (showSplash) {
                 SplashScreen(onFinished = { showSplash = false })
             } else {
-               SignUpScreen()
-                }
+                SignUpScreen()
             }
         }
     }
