@@ -1,0 +1,10 @@
+{
+  "name": "MylxSchoolsystem",
+  "id": "com.example.school",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "minSdk": 24,
+  "targetSdk": 35,
+  "template": "java",
+  "uiTemplate": "starter"
+}
