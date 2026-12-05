@@ -1,0 +1,9 @@
+
+# Android
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+*.apk
+*.bak

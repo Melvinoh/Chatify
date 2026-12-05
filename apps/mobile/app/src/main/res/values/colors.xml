@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="chati_primary">#0A4BFF</color>
+    <color name="chati_primary_dark">#00196E</color>
+    <color name="chati_accent">#12C8FF</color>
+    <color name="chati_background">#FFFFFF</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>
