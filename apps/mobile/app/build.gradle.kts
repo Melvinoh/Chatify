@@ -41,10 +41,10 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
     implementation("com.clerk:clerk-android-api:1.5.0")
     implementation("com.clerk:clerk-android-ui:1.5.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
-  
 
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation(platform("androidx.compose:compose-bom:2025.06.01"))
