@@ -24,9 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.chati.mobile.ui.screens.home.HomeScreen
 import com.chati.mobile.ui.screens.splash.SplashScreen
 import com.clerk.ui.auth.AuthView
-import com.clerk.ui.userbutton.UserButton
 
 class MainActivity : ComponentActivity() {
 
@@ -59,18 +59,18 @@ class MainActivity : ComponentActivity() {
                 if (showSplash) {
                     SplashScreen(onFinished = { showSplash = false })
                 } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        when (state) {
-                            MainUiState.Loading -> CircularProgressIndicator()
-                            MainUiState.SignedOut -> AuthView()
-                            MainUiState.SignedIn -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    UserButton()
-    ServerStatus()
-}            
-                        }
+                    when (state) {
+                        MainUiState.Loading -> Box(
+                            Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) { CircularProgressIndicator() }
+
+                        MainUiState.SignedOut -> Box(
+                            Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) { AuthView() }
+
+                        MainUiState.SignedIn -> HomeScreen()
                     }
                 }
             }
