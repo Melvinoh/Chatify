@@ -66,7 +66,10 @@ class MainActivity : ComponentActivity() {
                         when (state) {
                             MainUiState.Loading -> CircularProgressIndicator()
                             MainUiState.SignedOut -> AuthView()
-                            MainUiState.SignedIn -> UserButton()
+                            MainUiState.SignedIn -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    UserButton()
+    ServerStatus()
+}            
                         }
                     }
                 }
