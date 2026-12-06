@@ -3,12 +3,12 @@ package com.chati.mobile.ui.theme
 import androidx.compose.ui.graphics.Color
 
 object ChatiColors {
-    val Background = Color(0xFFFFFFFF)
-    val Surface = Color(0xFFF4F6FB)
-    val Primary = Color(0xFF0636C9)
-    val TextPrimary = Color(0xFF111827)
-    val TextSecondary = Color(0xFF6B7280)
-    val Divider = Color(0xFFE5E7EB)
-    val Badge = Color(0xFF0636C9)
-    val StoryRing = Color(0xFF12C8FF)
+    val Background = Color(0xFF14110F)
+    val Surface = Color(0xFF1F1B18)
+    val SurfaceHigh = Color(0xFF2A2420)
+    val Accent = Color(0xFFFF8A3D)
+    val OnAccent = Color(0xFF1A1007)
+    val TextPrimary = Color(0xFFF5EFE9)
+    val TextSecondary = Color(0xFF9A8F86)
+    val Divider = Color(0xFF2E2823)
 }
