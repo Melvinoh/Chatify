@@ -14,7 +14,9 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "1.0"
-    }
+
+buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:5000\"")        
+buildConfigField("String", "CLERK_PUBLISHABLE_KEY", "\"pk_test_YOUR_KEY\"")   }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -23,6 +25,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -43,6 +46,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
+    implementation("androidx.navigation:navigation-compose:2.9.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.clerk:clerk-android-api:1.5.0")
     implementation("com.clerk:clerk-android-ui:1.5.0")
 
